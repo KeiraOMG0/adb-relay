@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules · ADB Bridge</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top"><a class="brand" href="/">ADB Bridge</a></header>
+<main>
+  <h1>Rules and privacy</h1>
+  <div class="card">
+    <h2 class="mt0">Rules</h2>
+    <ul class="steps">
+      <li><strong>Only connect phones you own</strong>, or that the owner knowingly set up for you. Using this to get into
+        someone else's phone without their knowledge is abuse: the account gets deleted and reported.</li>
+      <li>Don't use the relay for anything illegal, for spam, or to move large amounts of unrelated data.</li>
+      <li>This is a free service running on a home PC, with no uptime guarantee. Daily data and speed limits apply.</li>
+      <li>Accounts can be disabled at any time, for example for abuse or inactivity.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2 class="mt0">What the server can and can't see</h2>
+    <ul class="steps">
+      <li><strong>Can't see:</strong> your adb traffic (shell commands, files, screenshots). It is end-to-end encrypted
+        between the app and your PC client, with keys the server never has. Compare the safety codes to be sure.</li>
+      <li><strong>Stores:</strong> your username and a salted password hash, your phones' names, hashes of their access keys,
+        their public keys, when they were last online, how many bytes they relayed today, and a log of account events
+        (sign-ins, pairing, admin actions) with IP addresses, kept for 90 days.</li>
+      <li>No email, no tracking, no ads, no third-party scripts.</li>
+      <li>You can delete your account from the dashboard at any time. That removes your data immediately; backups roll off within 14 days.</li>
+    </ul>
+  </div>
+  <p><a href="/">Back</a></p>
+</main>
+</body>
+</html>

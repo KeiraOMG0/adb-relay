@@ -18,6 +18,73 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:text="Pair with an account"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/pairedInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:textIsSelectable="true" />
+
+        <LinearLayout
+            android:id="@+id/pairForm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView style="@style/Label" android:text="Server (from the website)" />
+            <EditText
+                android:id="@+id/pairServer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textUri"
+                android:singleLine="true" />
+
+            <TextView style="@style/Label" android:text="Phone pairing code" />
+            <EditText
+                android:id="@+id/pairCode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:hint="XXXXX-XXXXX"
+                android:inputType="textCapCharacters|textNoSuggestions"
+                android:singleLine="true" />
+
+            <Button
+                android:id="@+id/pairButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Pair" />
+        </LinearLayout>
+
+        <CheckBox
+            android:id="@+id/strictPeer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Refuse connections if the PC key changes (strict)" />
+
+        <Button
+            android:id="@+id/unpairButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Unpair" />
+
+        <TextView
+            android:id="@+id/manualHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:text="Self-hosted relay (or set by adb-bridge setup)"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
         <TextView style="@style/Label" android:text="Relay URL" />
         <EditText
             android:id="@+id/relay"

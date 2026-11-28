@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair phone · ADB Bridge</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top"><a class="brand" href="/">ADB Bridge</a></header>
+<main>
+  <h1>Pair this phone</h1>
+  <div class="card">
+    <p>Open this link <strong>on the phone you want to connect</strong>. The phone must be rooted and have the ADB Bridge app installed.</p>
+    <p><a id="open" class="btn" href="#">Open in ADB Bridge</a></p>
+    <p class="small muted">The app asks you to confirm before pairing. Only confirm if you started this pairing from your own dashboard:
+      pairing gives that account ADB access to this phone.</p>
+  </div>
+  <div class="card">
+    <h3>Or enter it by hand</h3>
+    <p>In the app, go to <em>Pair with an account</em> and enter:</p>
+    <p class="small muted">Server</p>
+    <p class="mono" id="server"></p>
+    <p class="small muted">Code</p>
+    <p class="code-big" id="code"></p>
+  </div>
+  <div class="card">
+    <h3>Don't have the app?</h3>
+    <p><a id="dl" href="#">Download the latest ADB Bridge APK</a>, install it, then come back to this page.</p>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script src="/pair.js"></script>
+</body>
+</html>

@@ -33,6 +33,22 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer wrong' http://127.0.0.1:18787/status)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-test-token-0123456789abcdef' http://127.0.0.1:18787/status)" = 200
 
+  hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          (cd hosted && npm ci)
+          (cd pc-client && npm ci)
+      - name: Syntax check
+        run: for f in hosted/src/*.js hosted/public/*.js pc-client/e2e.js; do node --check "$f"; done
+      - name: End-to-end test (server + PC client + simulated phone)
+        run: cd hosted && npm test
+
   android:
     runs-on: ubuntu-latest
     steps:
@@ -41,6 +57,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Unit tests (E2E crypto vectors shared with pc-client/e2e.js)
+        run: cd android && chmod +x gradlew && ./gradlew --no-daemon testReleaseUnitTest
       - name: Build APK (debug-signed)
         run: ./scripts/build-apk.sh
       - uses: actions/upload-artifact@v7

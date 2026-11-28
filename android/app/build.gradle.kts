@@ -11,8 +11,8 @@ android {
         applicationId = "xyz.idlesys.adbbridge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // Release signing: set ADB_BRIDGE_KEYSTORE (path), ADB_BRIDGE_KEYSTORE_PASSWORD, ADB_BRIDGE_KEY_ALIAS and
@@ -38,6 +38,10 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -52,4 +56,5 @@ kotlin {
 
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    testImplementation("junit:junit:4.13.2")
 }

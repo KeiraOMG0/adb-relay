@@ -2,6 +2,15 @@ package xyz.idlesys.adbbridge
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.net.Uri
+import android.view.View
+import android.widget.LinearLayout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -29,6 +38,13 @@ class MainActivity : Activity() {
     private lateinit var boot: CheckBox
     private lateinit var toggle: Button
     private lateinit var log: TextView
+    private lateinit var pairedInfo: TextView
+    private lateinit var pairForm: LinearLayout
+    private lateinit var pairServer: EditText
+    private lateinit var pairCode: EditText
+    private lateinit var pairButton: Button
+    private lateinit var unpairButton: Button
+    private lateinit var strictPeer: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +62,20 @@ class MainActivity : Activity() {
         boot = findViewById(R.id.boot)
         toggle = findViewById(R.id.toggle)
         log = findViewById(R.id.log)
+        pairedInfo = findViewById(R.id.pairedInfo)
+        pairForm = findViewById(R.id.pairForm)
+        pairServer = findViewById(R.id.pairServer)
+        pairCode = findViewById(R.id.pairCode)
+        pairButton = findViewById(R.id.pairButton)
+        unpairButton = findViewById(R.id.unpairButton)
+        strictPeer = findViewById(R.id.strictPeer)
+        pairServer.setText(prefs.server.ifEmpty { DEFAULT_SERVER })
+        strictPeer.isChecked = prefs.strictPeer
+        strictPeer.setOnCheckedChangeListener { _, checked -> prefs.strictPeer = checked }
+        pairButton.setOnClickListener {
+            confirmPair(pairServer.text.toString().trim(), pairCode.text.toString().trim())
+        }
+        unpairButton.setOnClickListener { confirmUnpair() }
 
         relay.setText(prefs.relayUrl)
         lanRelay.setText(prefs.lanRelayUrl)
@@ -61,13 +91,135 @@ class MainActivity : Activity() {
         toggle.setOnClickListener {
             if (BridgeState.running) stopBridge() else if (save()) startBridge()
         }
-        if (savedInstanceState == null) handleImport(intent)
+        if (savedInstanceState == null) { handleImport(intent); handlePairLink(intent) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleImport(intent)
+        handlePairLink(intent)
+    }
+
+    // ---- hosted-account pairing ------------------------------------------------
+
+    /** adbbridge://pair?server=...&code=... from the website. Never pairs without an explicit confirmation. */
+    private fun handlePairLink(intent: Intent?) {
+        val uri: Uri = intent?.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "adbbridge" || uri.host != "pair") return
+        intent.data = null
+        val server = uri.getQueryParameter("server").orEmpty()
+        val code = uri.getQueryParameter("code").orEmpty()
+        pairServer.setText(server)
+        pairCode.setText(code)
+        confirmPair(server, code)
+    }
+
+    private fun confirmPair(serverIn: String, code: String) {
+        val server = serverIn.trimEnd('/')
+        val host = Uri.parse(server).host.orEmpty()
+        val error = when {
+            host.isEmpty() || !(server.startsWith("https://") || (BuildConfig.DEBUG && server.startsWith("http://"))) ->
+                "The server must be an https:// address"
+            !Regex("[0-9A-Za-z]{5}-?[0-9A-Za-z]{5}").matches(code.replace(" ", "")) -> "Enter the 10-character phone code from the website"
+            else -> null
+        }
+        if (error != null) {
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Pair with $host?")
+            .setMessage(
+                "This gives the account that created code $code ADB access to this phone " +
+                    "(on a rooted phone that means full control).\n\nOnly continue if you started this " +
+                    "pairing yourself, from your own account on $host." +
+                    if (prefs.token.isNotEmpty()) "\n\nYour current relay settings will be replaced." else ""
+            )
+            .setPositiveButton("Pair") { _, _ -> pair(server, code) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pair(server: String, code: String) {
+        pairButton.isEnabled = false
+        BridgeState.log("Pairing with $server...")
+        Thread {
+            val result = runCatching {
+                val keys = E2e.generateStatic()
+                val body = JSONObject().put("code", code).put("kind", "phone").put("publicKey", keys.pubB64).toString()
+                val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+                val req = Request.Builder().url("$server/api/pair").post(body.toRequestBody("application/json".toMediaType())).build()
+                client.newCall(req).execute().use { res ->
+                    val json = JSONObject(res.body?.string().orEmpty().ifEmpty { "{}" })
+                    if (!res.isSuccessful) throw IllegalStateException(json.optString("error", "server answered ${res.code}"))
+                    Pair(json, keys)
+                }
+            }
+            runOnUiThread {
+                pairButton.isEnabled = true
+                result.onSuccess { (json, keys) -> applyPairing(server, json, keys) }
+                    .onFailure {
+                        BridgeState.log("Pairing failed: ${it.message}")
+                        Toast.makeText(this, "Pairing failed: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+            }
+        }.start()
+    }
+
+    private fun applyPairing(server: String, json: JSONObject, keys: E2e.StaticKey) {
+        val relayUrl = json.optString("relay")
+        val tok = json.optString("token")
+        val dev = json.optString("device")
+        val relayOk = relayUrl.startsWith("wss://") || (BuildConfig.DEBUG && relayUrl.startsWith("ws://"))
+        if (!relayOk || tok.isEmpty() || dev.isEmpty()) {
+            Toast.makeText(this, "Pairing failed: unexpected answer from the server", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.hosted = true
+        prefs.server = server
+        prefs.deviceName = json.optString("name", dev)
+        prefs.e2ePriv = keys.privB64
+        prefs.e2ePub = keys.pubB64
+        prefs.e2ePeer = if (json.isNull("peer")) "" else json.optString("peer")
+        prefs.lanPin = ""
+        relay.setText(relayUrl)
+        lanRelay.setText("")
+        token.setText(tok)
+        device.setText(dev)
+        pairCode.setText("")
+        if (!save()) return
+        BridgeState.log("Paired as \"${prefs.deviceName}\" on $server")
+        Toast.makeText(this, "Paired", Toast.LENGTH_SHORT).show()
+        if (BridgeState.running) {
+            stopBridge()
+            Handler(Looper.getMainLooper()).postDelayed({ startBridge() }, 2000)
+        } else {
+            startBridge()
+        }
+        render()
+    }
+
+    private fun confirmUnpair() {
+        AlertDialog.Builder(this)
+            .setTitle("Unpair this phone?")
+            .setMessage("The bridge stops and the account can no longer reach this phone. You can pair again with a new code.")
+            .setPositiveButton("Unpair") { _, _ ->
+                stopBridge()
+                prefs.hosted = false
+                prefs.token = ""
+                prefs.relayUrl = ""
+                prefs.e2ePriv = ""
+                prefs.e2ePub = ""
+                prefs.e2ePeer = ""
+                prefs.deviceName = ""
+                relay.setText("")
+                token.setText("")
+                BridgeState.log("Unpaired")
+                render()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun startBridge() {
@@ -153,6 +305,10 @@ class MainActivity : Activity() {
             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
             return false
         }
+        if (!prefs.hosted && (url != prefs.relayUrl || tok != prefs.token)) {
+            // Manual settings: drop any hosted-account state.
+            prefs.e2ePeer = ""
+        }
         if (url.startsWith("ws://")) {
             Toast.makeText(this, "Warning: ws:// sends the token unencrypted", Toast.LENGTH_LONG).show()
         }
@@ -173,5 +329,21 @@ class MainActivity : Activity() {
         log.text = BridgeState.logText()
         toggle.text = if (running) "Stop bridge" else "Start bridge"
         for (v in listOf(relay, lanRelay, token, device, port, firewall, keepAwake, lowLatency)) v.isEnabled = !running
+        val hosted = prefs.hosted
+        for (v in listOf(relay, lanRelay, token, device)) if (hosted) v.isEnabled = false
+        pairForm.visibility = if (hosted) View.GONE else View.VISIBLE
+        unpairButton.visibility = if (hosted) View.VISIBLE else View.GONE
+        strictPeer.visibility = if (hosted) View.VISIBLE else View.GONE
+        pairedInfo.text = if (hosted) {
+            val code = if (prefs.e2ePeer.isNotEmpty()) E2e.safetyCode(prefs.e2ePeer, prefs.e2ePub) else "appears once the PC is paired"
+            "Paired as \"${prefs.deviceName}\" on ${Uri.parse(prefs.server).host}\nEnd-to-end encrypted. Safety code: $code\n" +
+                "It must match the code on the website and in `adb-bridge status` on your PC."
+        } else {
+            "Get a code from the website's dashboard (Add phone), or scan its QR code with the camera."
+        }
+    }
+
+    companion object {
+        const val DEFAULT_SERVER = "https://bridge.idlesys.xyz"
     }
 }

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · ADB Bridge</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">ADB Bridge</a>
+  <nav>
+    <span class="muted small" id="who"></span>
+    <button class="link" id="logout" type="button">Sign out</button>
+  </nav>
+</header>
+<main>
+  <div id="pending" class="card hidden">
+    <h2 class="mt0">Waiting for approval</h2>
+    <p>Your account <strong id="pendingName"></strong> was created and is waiting for the operator to approve it.
+      Check back later. You don't need to sign up again.</p>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="tabs" id="tabs">
+      <button type="button" data-tab="devices" class="active">Phones</button>
+      <button type="button" data-tab="setup">PC setup</button>
+      <button type="button" data-tab="account">Account</button>
+      <button type="button" data-tab="admin" class="hidden" id="adminTab">Admin</button>
+    </div>
+    <div id="msg" class="msg hidden"></div>
+
+    <section data-panel="devices">
+      <div class="row spread">
+        <p class="muted small" id="usage"></p>
+        <form id="addForm" class="row">
+          <input id="newName" type="text" placeholder="Phone name, e.g. Pixel 8" maxlength="40" required>
+          <button type="submit">Add phone</button>
+        </form>
+      </div>
+      <div id="pairing" class="card hidden"></div>
+      <div id="devices"></div>
+    </section>
+
+    <section data-panel="setup" class="hidden">
+      <div class="card">
+        <h2 class="mt0">Set up your PC (once)</h2>
+        <ol class="steps">
+          <li>Install <a href="https://nodejs.org/">Node.js 22+</a> and Android platform-tools (<code>adb</code>).</li>
+          <li>Get the client:
+            <pre><code>git clone <span id="repoUrl"></span>.git
+cd adb-relay/pc-client &amp;&amp; npm ci</code></pre></li>
+          <li>Add a phone on the <em>Phones</em> tab and run the PC command it shows, from the <code>adb-relay</code> folder:
+            <pre><code>node bin/adb-bridge.js pair XXXXX-XXXXX --server <span id="serverUrl"></span></code></pre></li>
+          <li>Start the client and leave it running (or use pm2):
+            <pre><code>node pc-client/adb-bridge.js</code></pre></li>
+          <li>Use adb as usual: <code>adb -s 127.0.0.1:15555 shell</code></li>
+        </ol>
+        <p class="small muted">Compare the <strong>safety code</strong> shown by <code>adb-bridge status</code>, by the phone app and here.
+          If all three match, nobody (not even this server) can read your traffic.</p>
+      </div>
+      <div class="card">
+        <h2 class="mt0">Set up the phone</h2>
+        <ol class="steps">
+          <li>The phone must be rooted (KernelSU or Magisk).</li>
+          <li>Install the app: <a id="appLink" href="#">download the latest APK</a>.</li>
+          <li>Scan the QR code from <em>Add phone</em> with the camera and tap <em>Open in ADB Bridge</em>, or type the phone code in the app.</li>
+          <li>Grant ADB Bridge root when asked, then accept the <em>Allow USB debugging?</em> prompt on the first connection.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section data-panel="account" class="hidden">
+      <form id="pwForm" class="card">
+        <h2 class="mt0">Change password</h2>
+        <label for="pwOld">Current password</label>
+        <input id="pwOld" type="password" autocomplete="current-password" required>
+        <label for="pwNew">New password (10+ characters)</label>
+        <input id="pwNew" type="password" autocomplete="new-password" minlength="10" required>
+        <p><button type="submit">Change password</button></p>
+        <p class="small muted">This signs you out everywhere else.</p>
+      </form>
+      <form id="delForm" class="card">
+        <h2 class="mt0">Delete account</h2>
+        <p>Removes your account and all your phones immediately.</p>
+        <label for="delPw">Password</label>
+        <input id="delPw" type="password" autocomplete="current-password" required>
+        <p><button type="submit" class="danger">Delete my account</button></p>
+      </form>
+    </section>
+
+    <section data-panel="admin" class="hidden">
+      <div id="adminStats" class="muted small"></div>
+      <h2>Users</h2>
+      <div class="table-wrap"><table id="usersTable"></table></div>
+      <h2>Phones</h2>
+      <div class="table-wrap"><table id="devTable"></table></div>
+      <h2>Settings</h2>
+      <form id="settingsForm" class="card grid2"></form>
+      <h2>Audit log</h2>
+      <div class="table-wrap"><table id="auditTable"></table></div>
+    </section>
+  </div>
+</main>
+<script src="/common.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

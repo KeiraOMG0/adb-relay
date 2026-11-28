@@ -17,6 +17,32 @@ Every adb feature works through it: `shell`, `push`/`pull`, `install`, `logcat`,
 > RSA key check). On a rooted phone that is effectively root. Use a long random token, keep it secret,
 > and only expose the relay over TLS (`wss://`). Read [Security](#security) before deploying.
 
+## Two ways to use it
+
+| | Hosted account | Self-hosted |
+|---|---|---|
+| What you run | The app on the phone + the PC client | The app, the PC client and your own relay with a public URL |
+| Setup | Create an account at **[bridge.idlesys.xyz](https://bridge.idlesys.xyz)**, add a phone, scan a QR code, run one `pair` command | [Setup](#setup) below |
+| Privacy | End-to-end encrypted: the hosted relay can't read your adb traffic | Your own relay; LAN fast path available |
+| Limits | Per-phone speed and daily data limits; new accounts are approved by hand | None |
+
+### Using a hosted account
+
+1. Sign up at [bridge.idlesys.xyz](https://bridge.idlesys.xyz) and wait for approval.
+2. **Add phone** in the dashboard. You get a QR code / phone code and a PC command.
+3. On the rooted phone, install the app ([Releases](https://github.com/KeiraOMG0/adb-relay/releases)). Scan the QR code
+   with the camera and tap *Open in ADB Bridge*, or type the code under *Pair with an account*. The app asks you to
+   confirm, then starts the bridge.
+4. On the PC (Node.js 22+ and adb installed):
+   ```bash
+   git clone https://github.com/KeiraOMG0/adb-relay.git && cd adb-relay/pc-client && npm ci && cd ..
+   node bin/adb-bridge.js pair XXXXX-XXXXX          # the PC code from the dashboard
+   node pc-client/adb-bridge.js                     # keep it running (or: pm2 start pc-client/adb-bridge.js --name adb-client)
+   adb -s 127.0.0.1:15555 shell
+   ```
+5. Check that the **safety code** is the same in the app, in `node bin/adb-bridge.js status` and on the dashboard. If it
+   matches, nobody in between (not even the server) can read or change your traffic.
+
 ## How it works
 
 ```
@@ -48,6 +74,7 @@ falls back to the public URL elsewhere. While on the public URL it re-checks the
 | `pc-client/` | PC side, Node 18+ (`ws`) |
 | `bin/` | `adb-bridge` management CLI (`adb-bridge.cmd` for Windows) |
 | `scripts/` | `build-apk.sh` / `build-apk.ps1` |
+| `hosted/` | Multi-user hosted service (website, accounts, end-to-end encrypted relay) |
 | `ecosystem.config.js` | pm2 definitions for relay + client |
 
 ## Requirements
@@ -124,7 +151,8 @@ URL + pin.
 Use adb normally with `-s 127.0.0.1:15555` (or `ANDROID_SERIAL=127.0.0.1:15555`).
 
 ```
-adb-bridge init [--public URL] [--lan URL] [--device NAME] [--force]   first-run config + token
+adb-bridge init [--public URL] [--lan URL] [--device NAME] [--force]   first-run config + token (self-hosted)
+adb-bridge pair CODE [--server URL] [--port N]                 pair this PC with a hosted account
 adb-bridge status        relay, public URL, phone, pm2 and adb state
 adb-bridge setup [-s ID] install/update the app on a phone (USB or over the bridge) and push settings
 adb-bridge restart       restart relay + client (pm2)
@@ -183,6 +211,42 @@ Relay endpoints: `GET /healthz` (no auth), `GET /status` (Bearer: connected phon
   owned by `shell` or `root` (not another app) and deletes it after import.
 - Stopping the bridge in the app turns adbd's TCP port off again and removes the firewall rule.
 
+## End-to-end encryption (hosted mode)
+
+Hosted accounts always use end-to-end encryption between the app and the PC client, implemented twice with
+the same test vectors: `pc-client/e2e.js` and `android/.../E2e.kt`.
+
+- Each side has a static P-256 key. Public keys are exchanged through the server at pairing time and then pinned
+  (trust on first use; a changed key is logged, or refused in *strict* mode).
+- Every adb connection does a triple Diffie-Hellman handshake with fresh ephemeral keys (forward secrecy),
+  HKDF-SHA256, then AES-256-GCM frames with per-direction counter nonces. Both sides must decrypt a confirmation
+  frame before any adb byte flows, so a relay that swaps keys gets nothing.
+- The **safety code** is a hash of both static public keys. Comparing it between the app and the PC rules out a
+  malicious server at pairing time.
+- The app refuses plaintext streams when it is paired with a hosted account, so a relay can't downgrade it.
+
+## Running your own hosted service
+
+`hosted/` is the multi-user service behind bridge.idlesys.xyz: accounts, dashboard, admin page, QR pairing and the
+end-to-end encrypted relay, in one Node process (Node 22.13+, SQLite built in).
+
+```bash
+cd hosted && npm ci
+PUBLIC_URL=https://bridge.example.com node src/admin-cli.js create-owner yourname   # prints a one-time link to set your password
+PUBLIC_URL=https://bridge.example.com pm2 start ecosystem.config.js && pm2 save     # listens on 127.0.0.1:8797
+```
+
+Point an HTTPS tunnel or reverse proxy at `127.0.0.1:8797` (WebSockets on). Then:
+
+- **Sign-ups**: `approval` (default: you approve each account on the Admin tab), `open` or `closed`.
+- **Limits** (Admin → Settings, or per user): phones per user (3), speed per phone (1024 KB/s), data per user per
+  day (2048 MB), adb connections per phone (8) and in total (200), max accounts (100).
+- **Data**: `hosted/data/hosted.db`, a daily backup in `hosted/data/backups/` (kept 14 days), and an audit log (90 days).
+  Passwords are scrypt hashes; device keys and sessions are stored only as SHA-256 hashes.
+- **Admin CLI**: `node src/admin-cli.js users | status <user> <active|pending|disabled> | reset-link <user> | signup <mode>`.
+- **Tests**: `npm test` runs the server, the real PC client and a simulated phone end to end.
+- Users who forget their password get a one-time reset link from you (Admin → Reset link). There is no email.
+
 ## Building the APK
 
 Needs JDK 17+ and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `android/local.properties`).
@@ -199,7 +263,8 @@ they use your debug key. An APK signed with a different key can't install over a
 ## CI and releases
 
 - `.github/workflows/ci.yml` runs on every push and PR. It syntax-checks the Node code, smoke-tests the
-  relay's auth, and builds the APK (downloadable as a workflow artifact).
+  relay's auth, runs the hosted service's end-to-end test and the Kotlin crypto tests (vectors shared with
+  the Node implementation), and builds the APK (downloadable as a workflow artifact).
 - `.github/workflows/release.yml` runs when you push a tag `v<versionName>` (e.g. `v1.2`). It builds a
   signed APK and publishes a GitHub release with the APK and `SHA256SUMS.txt`. Signing uses the repository
   secrets `ADB_BRIDGE_KEYSTORE_BASE64`, `ADB_BRIDGE_KEYSTORE_PASSWORD`, `ADB_BRIDGE_KEY_ALIAS` (and

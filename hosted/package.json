@@ -1,0 +1,19 @@
+{
+  "name": "adb-bridge-hosted",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-user hosted ADB Bridge: accounts, dashboard, pairing and an end-to-end encrypted relay",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node test/e2e.test.js",
+    "create-owner": "node src/admin-cli.js create-owner"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

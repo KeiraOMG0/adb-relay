@@ -38,6 +38,33 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("startOnBoot", false)
         set(v) = sp.edit().putBoolean("startOnBoot", v).apply()
 
+    // ---- hosted account (paired through a website; end-to-end encrypted) ----
+    /** Set when this phone was paired with a hosted account; the relay must then offer E2E. */
+    var hosted: Boolean
+        get() = sp.getBoolean("hosted", false)
+        set(v) = sp.edit().putBoolean("hosted", v).apply()
+    var server: String
+        get() = sp.getString("server", "")!!
+        set(v) = sp.edit().putString("server", v).apply()
+    var deviceName: String
+        get() = sp.getString("deviceName", "")!!
+        set(v) = sp.edit().putString("deviceName", v).apply()
+    /** This phone's static E2E key pair (raw P-256, base64). */
+    var e2ePriv: String
+        get() = sp.getString("e2ePriv", "")!!
+        set(v) = sp.edit().putString("e2ePriv", v).apply()
+    var e2ePub: String
+        get() = sp.getString("e2ePub", "")!!
+        set(v) = sp.edit().putString("e2ePub", v).apply()
+    /** The paired PC's static public key, pinned on first use. */
+    var e2ePeer: String
+        get() = sp.getString("e2ePeer", "")!!
+        set(v) = sp.edit().putString("e2ePeer", v).apply()
+    /** Refuse (instead of accept with a warning) when the PC's key changes. */
+    var strictPeer: Boolean
+        get() = sp.getBoolean("strictPeer", false)
+        set(v) = sp.edit().putBoolean("strictPeer", v).apply()
+
     /** True while the user wants the bridge running (survives reboots / app updates). */
     var enabled: Boolean
         get() = sp.getBoolean("enabled", false)

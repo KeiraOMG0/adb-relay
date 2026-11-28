@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADB Bridge</title>
+<meta name="description" content="ADB to your rooted Android phone from anywhere, end-to-end encrypted.">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">ADB Bridge</a>
+  <nav><a id="repoLink" href="#">Source</a><a href="/rules">Rules</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <h1>ADB to your rooted phone, from anywhere</h1>
+    <p>Install the app on your rooted Android phone and run a small client on your PC. Your phone then shows up in
+      <code>adb devices</code> wherever it is: home Wi-Fi, mobile data, behind any router. No USB cable, no Wireless Debugging pairing.</p>
+    <p class="muted">Traffic between your PC and your phone is <strong>end-to-end encrypted</strong>: this server relays it but can't read it.
+      You can also <a id="selfHost" href="#">host everything yourself</a>.</p>
+  </section>
+
+  <div id="signedIn" class="card hidden">
+    <p>You're signed in as <strong id="meName"></strong>.</p>
+    <a class="btn" href="/app">Open dashboard</a>
+  </div>
+
+  <div id="forms" class="grid2">
+    <form id="loginForm" class="card" autocomplete="on">
+      <h2 class="mt0">Sign in</h2>
+      <label for="lu">Username</label>
+      <input id="lu" type="text" autocomplete="username" required>
+      <label for="lp">Password</label>
+      <input id="lp" type="password" autocomplete="current-password" required>
+      <div id="loginMsg" class="msg hidden"></div>
+      <p><button type="submit">Sign in</button></p>
+      <p class="small muted">Forgot your password? Ask the operator for a reset link.</p>
+    </form>
+
+    <form id="signupForm" class="card" autocomplete="on">
+      <h2 class="mt0">Create an account</h2>
+      <p id="signupMode" class="small muted"></p>
+      <label for="su">Username</label>
+      <input id="su" type="text" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" required>
+      <label for="sp">Password <span class="muted small">(10+ characters)</span></label>
+      <input id="sp" type="password" autocomplete="new-password" minlength="10" required>
+      <label for="sn">How do you know the operator? <span class="muted small">(helps with approval)</span></label>
+      <textarea id="sn" maxlength="300"></textarea>
+      <label class="check"><input id="sa" type="checkbox" required> <span>I will only connect phones I own, and I accept the <a href="/rules">rules</a>.</span></label>
+      <div id="signupMsg" class="msg hidden"></div>
+      <p><button type="submit">Create account</button></p>
+    </form>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="grid2">
+    <div class="card"><h3>1. Add a phone</h3><p>Create a phone in the dashboard. You get two one-time pairing codes.</p></div>
+    <div class="card"><h3>2. Pair the app</h3><p>Install the ADB Bridge app (root required), scan the QR code or type the phone code.</p></div>
+    <div class="card"><h3>3. Pair your PC</h3><p>Run <code>adb-bridge pair &lt;code&gt;</code> from the client. Then use <code>adb -s 127.0.0.1:15555</code>.</p></div>
+  </div>
+</main>
+<footer>ADB Bridge is open source (GPL-3.0). Use it only on devices you own.</footer>
+<script src="/common.js"></script>
+<script src="/index.js"></script>
+</body>
+</html>

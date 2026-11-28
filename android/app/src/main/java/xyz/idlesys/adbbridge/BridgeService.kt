@@ -158,7 +158,10 @@ class BridgeService : Service() {
         val r = Adbd.enable(prefs.adbPort, prefs.firewall, packageName)
         if (!r.ok) {
             BridgeState.log("su: ${r.output.ifBlank { "exit ${r.code}" }}")
-            return fatal("Root denied: grant ADB Bridge root in the KernelSU manager")
+            // Without root we can still bridge an adbd that already listens on the port (emulators,
+            // or adbd configured by other means), just without the firewall rule.
+            if (!Adbd.isListening(prefs.adbPort)) return fatal("Root denied: grant ADB Bridge root in the KernelSU / Magisk manager")
+            BridgeState.log("Root denied, but adbd already listens on :${prefs.adbPort}: continuing without the firewall rule")
         }
         if (!Adbd.isListening(prefs.adbPort)) BridgeState.log("Warning: adbd is not listening on :${prefs.adbPort} yet")
         if (prefs.lowLatencyWifi) {
@@ -256,14 +259,17 @@ class BridgeService : Service() {
                 } else if (control !== webSocket) return@execute
                 backoffMs = 1000
                 route = r
-                setOnline(true, if (r.lan) "Online via LAN" else "Online via Cloudflare")
+                setOnline(true, if (r.lan) "Online via LAN" else if (prefs.hosted) "Online (end-to-end encrypted)" else "Online via relay")
                 if (!r.lan) scheduleLanProbe()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val msg = JSONObject(text)
-                    if (msg.optString("type") == "open") openStream(msg.getString("id"))
+                    if (msg.optString("type") == "open") {
+                        val peer = if (msg.optBoolean("e2e", false)) msg.optString("peer", "") else ""
+                        openStream(msg.getString("id"), peer)
+                    }
                 } catch (e: Exception) {
                     BridgeState.log("Bad relay message: ${e.message}")
                 }
@@ -293,7 +299,7 @@ class BridgeService : Service() {
                     if (r.lan && control === webSocket && route !== r) {
                         // LAN relay not reachable (never opened): go straight to the public one.
                         control = null
-                        BridgeState.log("LAN relay unreachable ($why), using Cloudflare")
+                        BridgeState.log("LAN relay unreachable ($why), using the public relay")
                         connectControl(tryLan = false)
                         return@execute
                     }
@@ -341,7 +347,35 @@ class BridgeService : Service() {
         null
     }
 
-    private fun openStream(id: String) = streamPool.execute {
+    /**
+     * Decides whether a stream may open: hosted accounts require end-to-end encryption (a relay that
+     * does not offer it could read the traffic), and the PC key is pinned on first use.
+     * Returns the peer key to use ("" = plain stream, self-hosted only) or null to refuse.
+     */
+    private fun peerFor(offered: String): String? {
+        if (!prefs.hosted) return offered
+        if (offered.isEmpty() || prefs.e2ePriv.isEmpty()) {
+            BridgeState.log("Refused an ADB connection: the relay did not offer end-to-end encryption")
+            return null
+        }
+        if (!E2e.validPublic(offered)) {
+            BridgeState.log("Refused an ADB connection: invalid PC key")
+            return null
+        }
+        if (prefs.e2ePeer != offered) {
+            val code = E2e.safetyCode(offered, prefs.e2ePub)
+            if (prefs.e2ePeer.isNotEmpty() && prefs.strictPeer) {
+                BridgeState.log("Refused: the PC key changed (new safety code $code). Re-pair, or turn off strict mode.")
+                return null
+            }
+            BridgeState.log(if (prefs.e2ePeer.isEmpty()) "PC key pinned. Safety code $code" else "WARNING: the PC key changed (re-paired?). New safety code $code")
+            prefs.e2ePeer = offered
+        }
+        return offered
+    }
+
+    private fun openStream(id: String, offeredPeer: String = "") = streamPool.execute {
+        val peer = peerFor(offeredPeer) ?: return@execute
         val port = prefs.adbPort
         var sock = connectLocal(port)
         if (sock == null) {
@@ -357,23 +391,32 @@ class BridgeService : Service() {
         val n = activeStreams.incrementAndGet()
         BridgeState.log("ADB session opened ($n active)")
         refreshNotification()
-        dialData(route ?: publicRoute(), id, sock)
+        dialData(route ?: publicRoute(), id, sock, peer)
     }
 
-    private fun dialData(r: Route, id: String, sock: Socket) {
+    private fun dialData(r: Route, id: String, sock: Socket, peer: String) {
         val url = endpoint(r.base, "/phone/data") + "&id=" + URLEncoder.encode(id, "UTF-8")
-        r.client.newWebSocket(request(url), StreamListener(sock, r, id))
+        r.client.newWebSocket(request(url), StreamListener(sock, r, id, peer))
     }
 
-    private inner class StreamListener(private val sock: Socket, private val r: Route, private val id: String) :
-        WebSocketListener() {
+    /**
+     * One ADB connection. With a [peer] key the stream is end-to-end encrypted: exchange hellos, derive
+     * keys, exchange CONFIRM frames, and only then start reading from adbd (so no plaintext ever leaves).
+     */
+    private inner class StreamListener(
+        private val sock: Socket, private val r: Route, private val id: String, private val peer: String,
+    ) : WebSocketListener() {
         private val finished = AtomicBoolean(false)
         private val opened = AtomicBoolean(false)
         private val out = sock.getOutputStream()
+        private val handshake = if (peer.isNotEmpty()) E2e.PhoneHandshake(prefs.e2ePriv, peer) else null
+        @Volatile private var session: E2e.Session? = null
+        @Volatile private var confirmed = handshake == null
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
             opened.set(true)
-            streamPool.execute { pumpToRelay(webSocket) }
+            if (handshake == null) streamPool.execute { pumpToRelay(webSocket) }
+            else webSocket.send(handshake.hello.toByteString())
         }
 
         private fun pumpToRelay(ws: WebSocket) {
@@ -384,7 +427,9 @@ class BridgeService : Service() {
                     val n = input.read(buf)
                     if (n < 0) break
                     while (ws.queueSize() > SEND_QUEUE_LIMIT && !finished.get()) Thread.sleep(5)
-                    if (!ws.send(buf.toByteString(0, n))) break
+                    val s = session
+                    val frame = if (s != null) s.encrypt(buf, 0, n).toByteString() else buf.toByteString(0, n)
+                    if (!ws.send(frame)) break
                 }
             } catch (_: Exception) {
             }
@@ -394,8 +439,30 @@ class BridgeService : Service() {
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             try {
-                bytes.write(out)
-            } catch (_: IOException) {
+                if (handshake == null) {
+                    bytes.write(out)
+                    return
+                }
+                val s = session
+                when {
+                    s == null -> {
+                        val ns = handshake.finish(bytes.toByteArray())
+                        session = ns
+                        webSocket.send(ns.encrypt(E2e.CONFIRM).toByteString())
+                    }
+                    !confirmed -> {
+                        if (!s.decrypt(bytes.toByteArray()).contentEquals(E2e.CONFIRM)) throw SecurityException("bad confirm")
+                        confirmed = true
+                        streamPool.execute { pumpToRelay(webSocket) }
+                    }
+                    else -> out.write(s.decrypt(bytes.toByteArray()))
+                }
+            } catch (e: IOException) {
+                webSocket.cancel()
+                finish()
+            } catch (e: Exception) {
+                // Bad hello, failed key proof or tampered frame: drop it, never fall back to plaintext.
+                BridgeState.log(if (!confirmed) "Refused an ADB connection: the PC could not prove its key" else "Dropped an ADB connection: corrupted encrypted data")
                 webSocket.cancel()
                 finish()
             }
@@ -411,7 +478,7 @@ class BridgeService : Service() {
             if (r.lan && !opened.get() && !finished.get()) {
                 // LAN dropped between the control message and this dial; the relay
                 // still holds the stream, so retry it over the public relay.
-                dialData(publicRoute(), id, sock)
+                dialData(publicRoute(), id, sock, peer)
                 return
             }
             finish()
