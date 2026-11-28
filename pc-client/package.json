@@ -1,0 +1,16 @@
+{
+  "name": "adb-bridge-pc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PC client for adb-bridge: exposes the phone's adbd on 127.0.0.1:15555 through the relay",
+  "main": "adb-bridge.js",
+  "scripts": {
+    "start": "node adb-bridge.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

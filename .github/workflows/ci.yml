@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: |
+          (cd relay && npm ci)
+          (cd pc-client && npm ci)
+      - name: Syntax check
+        run: |
+          node --check relay/server.js
+          node --check pc-client/adb-bridge.js
+          node --check bin/adb-bridge.js
+      - name: Relay smoke test
+        run: |
+          cd relay
+          RELAY_TOKEN=ci-test-token-0123456789abcdef PORT=18787 LAN_PORT=0 node server.js &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:18787/healthz && break; sleep 0.5; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer wrong' http://127.0.0.1:18787/status)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-test-token-0123456789abcdef' http://127.0.0.1:18787/status)" = 200
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build APK (debug-signed)
+        run: ./scripts/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adb-bridge-apk
+          path: dist/*.apk
+          if-no-files-found: error

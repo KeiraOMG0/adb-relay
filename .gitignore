@@ -1,0 +1,35 @@
+# --- secrets: never commit ---
+relay/token.txt
+relay/*.pem
+pc-client/config.json
+pc-client/config.json.bak
+*.env
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# --- logs / runtime ---
+*.log
+npm-debug.log*
+
+# --- dependencies / build output ---
+node_modules/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/*.iml
+captures/
+*.apk
+*.aab
+dist/
+
+# --- editors / OS ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

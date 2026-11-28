@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="12dp"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView style="@style/Label" android:text="Relay URL" />
+        <EditText
+            android:id="@+id/relay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textUri"
+            android:singleLine="true" />
+
+        <TextView style="@style/Label" android:text="LAN relay URL (optional, used first when reachable; set by adb-bridge setup)" />
+        <EditText
+            android:id="@+id/lanRelay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textUri"
+            android:singleLine="true" />
+
+        <TextView style="@style/Label" android:text="Relay token" />
+        <EditText
+            android:id="@+id/token"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:inputType="textPassword"
+            android:singleLine="true" />
+
+        <TextView style="@style/Label" android:text="Device name (must match the PC client)" />
+        <EditText
+            android:id="@+id/device"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:singleLine="true" />
+
+        <TextView style="@style/Label" android:text="Local adbd TCP port" />
+        <EditText
+            android:id="@+id/port"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:singleLine="true" />
+
+        <CheckBox
+            android:id="@+id/firewall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Block the adbd port from Wi-Fi/LAN (iptables, recommended)" />
+
+        <CheckBox
+            android:id="@+id/keepAwake"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Keep CPU and Wi-Fi awake (more reliable, uses more battery)" />
+
+        <CheckBox
+            android:id="@+id/lowLatency"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Wi-Fi low-latency mode while running (root; less ADB lag, more battery)" />
+
+        <CheckBox
+            android:id="@+id/boot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Start automatically on boot" />
+
+        <Button
+            android:id="@+id/toggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" />
+
+        <TextView style="@style/Label" android:text="Log (newest first)" />
+        <TextView
+            android:id="@+id/log"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textIsSelectable="true"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>

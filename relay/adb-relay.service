@@ -1,0 +1,26 @@
+# systemd unit for the relay. Install:
+#   sudo mkdir -p /opt/adb-relay && sudo cp server.js package.json /opt/adb-relay/
+#   cd /opt/adb-relay && sudo npm install --omit=dev
+#   echo "RELAY_TOKEN=$(openssl rand -hex 32)" | sudo tee /etc/adb-relay.env && sudo chmod 600 /etc/adb-relay.env
+#   sudo cp adb-relay.service /etc/systemd/system/ && sudo systemctl enable --now adb-relay
+[Unit]
+Description=ADB bridge WebSocket relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/adb-relay
+ExecStart=/usr/bin/env node server.js
+EnvironmentFile=/etc/adb-relay.env
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Restart=always
+RestartSec=2
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

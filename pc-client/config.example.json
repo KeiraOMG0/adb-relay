@@ -1,0 +1,8 @@
+{
+    "relay": "ws://127.0.0.1:8787",
+    "port": 15555,
+    "token": "",
+    "device": "phone",
+    "publicRelay": "wss://adb.example.com",
+    "lanRelay": ""
+}
